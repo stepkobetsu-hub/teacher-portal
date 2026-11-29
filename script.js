@@ -1,5 +1,5 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbwP-pEDbbHB-Ec2xO7BFiVYqwpveTnNVmPJkNV08MPD8iAHHq4S7zPyVxDwFEmaHI9-/exec";
-const SUMMER_URL = "https://stepkobetsu-hub.github.io/teacher_schedule/teacher_app.html";
+const SUMMER_URL = "https://stepkobetsu-hub.github.io/teacher_schedule/winter_teacher.html";
 const PAYSLIP_WEB_APP_URL = "./salary.html";
 const TEACHER_PORTAL_URL = "https://stepkobetsu-hub.github.io/teacher-portal/";
 
