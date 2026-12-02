@@ -13,9 +13,20 @@ function attentionCache(status){
   if(!status||!status.code)return;
   localStorage.setItem(REGISTRATION_ATTENTION_KEY,JSON.stringify({code:status.code,attention:!!status.attention,checkedAt:Date.now()}));
 }
-function cachedAttention(){
+async function refreshLoginAttention(){
+  const savedCode=localStorage.getItem('teacherCode');
   let cached;try{cached=JSON.parse(localStorage.getItem(REGISTRATION_ATTENTION_KEY)||'null');}catch{localStorage.removeItem(REGISTRATION_ATTENTION_KEY);}
-  $('loginAttention').hidden=!(cached&&cached.attention===true);
+  $('loginAttention').hidden=!(cached?.attention===true&&(!savedCode||cached.code===savedCode));
+  const attendanceToken=localStorage.getItem('stepAttendanceSession');
+  if(!savedCode||!attendanceToken?.startsWith(savedCode+'.'))return;
+  try{
+    const result=await api('PortalStatus',{attendanceToken});
+    const status=result.registrationStatus;
+    if(profile||status?.code!==savedCode||localStorage.getItem('teacherCode')!==savedCode||
+       localStorage.getItem('stepAttendanceSession')!==attendanceToken)return;
+    attentionCache(status);
+    $('loginAttention').hidden=!status.attention;
+  }catch{}
 }
 async function post(url,data){
   // A unique non-sensitive URL prevents intermediary reuse of Apps Script redirects.
@@ -206,7 +217,7 @@ function formatDate(value){
   if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?String(value):new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(date);
 }
 $('newFields').innerHTML=fieldsHTML('new-',true);$('editFields').innerHTML=fieldsHTML('edit-');
-renderDocument('privacyDocumentText',TeacherRegistrationDocuments.privacy);renderDocument('pledgeDocumentText',TeacherRegistrationDocuments.pledge);cachedAttention();
+renderDocument('privacyDocumentText',TeacherRegistrationDocuments.privacy);renderDocument('pledgeDocumentText',TeacherRegistrationDocuments.pledge);refreshLoginAttention();
 setupFields('new-',$('enrollForm'));setupFields('edit-',$('editForm'));
 $('edit-changeName').addEventListener('click',()=>{
   $('edit-nameParts').hidden=false;
@@ -310,6 +321,8 @@ $('closeAfterSave').addEventListener('click',()=>task(async()=>{
 }));
 $('logout').addEventListener('click',()=>task(async()=>{
   const old=token;token='';profile=null;pending=null;$('passwordChangeForm').reset();passwordChangeRequested=false;$('editForm').reset();$('enrollForm').reset();$('loginForm').reset();
+  localStorage.removeItem(REGISTRATION_ATTENTION_KEY);
+  refreshLoginAttention();
   modeChange('login');notice('ログアウトしました。');
   try{await api('Logout',{token:old});}catch{notice('この画面からログアウトしました。接続できないためサーバーのセッションは有効期限で終了します。');}
 }));

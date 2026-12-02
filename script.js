@@ -38,7 +38,7 @@ async function refreshRegistrationAttention() {
   try { cached = JSON.parse(localStorage.getItem(REGISTRATION_ATTENTION_KEY) || "null"); } catch (_) { localStorage.removeItem(REGISTRATION_ATTENTION_KEY); }
   showRegistrationAttention(Boolean(cached && cached.attention && (!savedCode || cached.code === savedCode)));
   const attendanceToken = localStorage.getItem("stepAttendanceSession");
-  if (!attendanceToken) return;
+  if (!attendanceToken || !savedCode || !attendanceToken.startsWith(savedCode + ".")) return;
   try {
     const endpoint = new URL(REGISTRATION_STATUS_API);
     endpoint.searchParams.set("requestId", crypto.randomUUID());
@@ -49,7 +49,9 @@ async function refreshRegistrationAttention() {
       signal: AbortSignal.timeout(20000)
     });
     const result = await response.json();
-    if (!result.ok || !result.registrationStatus) return;
+    if (localStorage.getItem("stepAttendanceSession") !== attendanceToken ||
+        localStorage.getItem("teacherCode") !== savedCode) return;
+    if (!result.ok || result.registrationStatus?.code !== savedCode) return;
     const status = result.registrationStatus;
     localStorage.setItem(REGISTRATION_ATTENTION_KEY, JSON.stringify({ code: status.code, attention: Boolean(status.attention), checkedAt: Date.now() }));
     showRegistrationAttention(Boolean(status.attention));
@@ -265,6 +267,7 @@ async function login() {
     if (localStorage.getItem("teacherCode") !== result.code) clearTeacherSession();
     saveTeacherSession(result.code, result);
     localStorage.setItem(ATTENDANCE_TOKEN, result.token);
+    refreshRegistrationAttention();
     password.value = "";
     document.getElementById("loginMsg").classList.add("hidden");
     showAttendance();
@@ -483,6 +486,8 @@ function saveTeacherSession(code, data) {
 
 function clearTeacherSession() {
   localStorage.removeItem(ATTENDANCE_TOKEN);
+  localStorage.removeItem(REGISTRATION_ATTENTION_KEY);
+  showRegistrationAttention(false);
   document.getElementById("attendanceHistoryList")?.replaceChildren();
   localStorage.removeItem("teacherCode");
   localStorage.removeItem("teacherName");
