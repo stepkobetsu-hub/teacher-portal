@@ -2,6 +2,8 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwP-pEDbbHB-Ec2xO7BFiVY
 const SUMMER_URL = "https://stepkobetsu-hub.github.io/teacher_schedule/winter_teacher.html";
 const PAYSLIP_WEB_APP_URL = "./salary.html";
 const TEACHER_PORTAL_URL = "https://stepkobetsu-hub.github.io/teacher-portal/";
+const REGISTRATION_STATUS_API = "https://script.google.com/macros/s/AKfycbzYpm-16ahuZ3BRFKRT-iSvR9nThsYcTOhxplyBp4bZmVmehfTYZEEl18THzJasypOsTQ/exec";
+const REGISTRATION_ATTENTION_KEY = "step-registration-attention-v1";
 
 let teacher = null;
 let scanStream = null;
@@ -19,8 +21,40 @@ window.addEventListener("DOMContentLoaded", () => {
   setHomeDate();
   setGreeting();
   setupPortalShare();
+  refreshRegistrationAttention();
   openRequestedView();
 });
+window.addEventListener("pageshow", refreshRegistrationAttention);
+window.addEventListener("focus", refreshRegistrationAttention);
+
+function showRegistrationAttention(attention) {
+  const badge = document.getElementById("registrationAttentionBadge");
+  if (badge) badge.hidden = !attention;
+}
+
+async function refreshRegistrationAttention() {
+  const savedCode = localStorage.getItem("teacherCode");
+  let cached = null;
+  try { cached = JSON.parse(localStorage.getItem(REGISTRATION_ATTENTION_KEY) || "null"); } catch (_) { localStorage.removeItem(REGISTRATION_ATTENTION_KEY); }
+  showRegistrationAttention(Boolean(cached && cached.attention && (!savedCode || cached.code === savedCode)));
+  const attendanceToken = localStorage.getItem("stepAttendanceSession");
+  if (!attendanceToken) return;
+  try {
+    const endpoint = new URL(REGISTRATION_STATUS_API);
+    endpoint.searchParams.set("requestId", crypto.randomUUID());
+    const response = await fetch(endpoint.href, {
+      method: "POST", credentials: "omit", cache: "no-store",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ action: "teacherRegistrationPortalStatus", attendanceToken }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const result = await response.json();
+    if (!result.ok || !result.registrationStatus) return;
+    const status = result.registrationStatus;
+    localStorage.setItem(REGISTRATION_ATTENTION_KEY, JSON.stringify({ code: status.code, attention: Boolean(status.attention), checkedAt: Date.now() }));
+    showRegistrationAttention(Boolean(status.attention));
+  } catch (_) {}
+}
 
 function openRequestedView() {
   const view = new URLSearchParams(window.location.search).get("view");

@@ -94,6 +94,7 @@ function taApproveRequest_(body,staff){
   }
   SpreadsheetApp.flush();
   item.sheet.getRange(request.row,9,1,2).setValues([['承認済み',result.code]]);
+  if(typeof trRegistrationTrackNew_==='function')trRegistrationTrackNew_(result.code);
   trRemove_('PENDING_EMAIL_'+trHash_(fields.email.toLowerCase()));
   const subject='【個別指導STEP】講師登録が完了しました';
   const base=fields.surname+' '+fields.givenName+' 先生\n\n講師登録を承認しました。\n\n講師番号（講師ID）：'+result.code+'\n\nこの講師番号が、今後の講師ポータルへのログインに使う講師IDになります。\n\n初期パスワードは、生年月日の「月日」を数字4桁にしたものです。\n例：5月6日生まれの場合 → 0506\n';

@@ -4,9 +4,19 @@ const STAFF_AUTH='https://script.google.com/macros/s/AKfycbypkUc0MqZ07E7pZRglNPe
 const $=id=>document.getElementById(id);
 let mode='new',token='',profile=null,pending=null,enrollmentSalt='',busy=false;
 let passwordChangeRequested=false,notificationStaffSession=null,approvalToken='',approvalStaffSession=null;
+let registrationStatus=null,registrationAdminSession=null,registrationAdminRows=[];
 const APPROVAL_SESSION_KEY='step-teacher-approval-admin-v1';
+const REGISTRATION_ATTENTION_KEY='step-registration-attention-v1';
 const labels={surname:'姓',givenName:'名',surnameKana:'フリガナ（姓）',givenNameKana:'フリガナ（名）',postalCode:'郵便番号',address:'住所',bankCode:'銀行コード',branchCode:'支店コード／ゆうちょの記号',accountType:'口座種別',accountNumber:'口座番号／ゆうちょの番号',birthDate:'生年月日',myNumber:'マイナンバー',email:'メールアドレス'};
 function notice(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);$('message').hidden=!text;}
+function attentionCache(status){
+  if(!status||!status.code)return;
+  localStorage.setItem(REGISTRATION_ATTENTION_KEY,JSON.stringify({code:status.code,attention:!!status.attention,checkedAt:Date.now()}));
+}
+function cachedAttention(){
+  let cached;try{cached=JSON.parse(localStorage.getItem(REGISTRATION_ATTENTION_KEY)||'null');}catch{localStorage.removeItem(REGISTRATION_ATTENTION_KEY);}
+  $('loginAttention').hidden=!(cached&&cached.attention===true);
+}
 async function post(url,data){
   // A unique non-sensitive URL prevents intermediary reuse of Apps Script redirects.
   const endpoint=new URL(url);endpoint.searchParams.set('requestId',crypto.randomUUID());
@@ -161,9 +171,41 @@ function showProfile(result,success,completed=false){
   $('enrollForm').reset();$('loginForm').reset();$('passwordChangeForm').reset();$('passwordChangePanel').open=passwordChangeRequested;
   $('successText').textContent=success;notice(completed?'':success);
   $('successHeading').textContent='保存しました';$('editAfterSave').hidden=false;
+  updateRegistrationStatus(result.registrationStatus||registrationStatus);
   if(completed)$('success').scrollIntoView({behavior:'smooth',block:'center'});
 }
+function renderDocument(target,document){
+  const container=$(target);container.replaceChildren();
+  const heading=window.document.createElement('h3');heading.textContent=document.title;container.append(heading);
+  document.blocks.forEach(block=>{
+    const kind=block[0];
+    if(kind==='h'){
+      const h=window.document.createElement('h4');h.textContent=block[1];container.append(h);return;
+    }
+    if(kind==='ol'||kind==='ul'){
+      const list=window.document.createElement(kind);block.slice(1).forEach(text=>{const li=window.document.createElement('li');li.textContent=text;list.append(li);});container.append(list);return;
+    }
+    const p=window.document.createElement('p');p.textContent=block[1];container.append(p);
+  });
+}
+function consentState(type,agreed,at){
+  const state=$(type+'ConsentState'),button=$(type+'ConsentButton');
+  state.textContent=agreed?'✓ 確認・同意済み':'未同意';state.classList.toggle('agreed',agreed);
+  button.hidden=agreed;button.disabled=agreed;
+  if(agreed&&at)state.title='同意日時：'+formatDate(at);
+}
+function updateRegistrationStatus(status){
+  if(!status)return;registrationStatus=status;attentionCache(status);$('loginAttention').hidden=!status.attention;
+  const labels={basic:'基本情報',bank:'給与振込口座',myNumber:'マイナンバー',privacy:'個人情報保護方針への同意',pledge:'誓約書への同意'};
+  const summary=$('registrationStatusSummary');summary.className='status-summary '+(status.attention?'needs-attention':'complete');
+  summary.textContent=status.target?(status.attention?'要確認：'+status.missing.map(key=>labels[key]||key).join('、')+' が未完了です。':'✓ 必要な登録は完了しています。'):'今回の必須確認対象ではありません。書類の閲覧・任意の同意は利用できます。';
+  consentState('privacy',status.privacyConsent,status.privacyConsentAt);consentState('pledge',status.pledgeConsent,status.pledgeConsentAt);
+}
+function formatDate(value){
+  if(!value)return '—';const date=new Date(value);return Number.isNaN(date.getTime())?String(value):new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(date);
+}
 $('newFields').innerHTML=fieldsHTML('new-',true);$('editFields').innerHTML=fieldsHTML('edit-');
+renderDocument('privacyDocumentText',TeacherRegistrationDocuments.privacy);renderDocument('pledgeDocumentText',TeacherRegistrationDocuments.pledge);cachedAttention();
 setupFields('new-',$('enrollForm'));setupFields('edit-',$('editForm'));
 $('edit-changeName').addEventListener('click',()=>{
   $('edit-nameParts').hidden=false;
@@ -185,6 +227,12 @@ document.querySelectorAll('input[type="password"]').forEach(input=>{
 $('editForm').elements.myNumber.addEventListener('focus',()=>{
   if(profile&&profile.hasMyNumber)notice('マイナンバーの変更は、管理者に連絡してください。',true);
 });
+['privacy','pledge'].forEach(type=>$(type+'ConsentButton').addEventListener('click',()=>task(async()=>{
+  if(!token||!profile)throw new Error('講師番号でログインしてください。');
+  const document=TeacherRegistrationDocuments[type];
+  const result=await api('Consent',{token,documentType:document.type,documentVersion:document.version});
+  updateRegistrationStatus(result.registrationStatus);notice('同意記録をサーバーに保存しました。');
+})));
 ['new','login'].forEach(v=>$(v+'Tab').addEventListener('click',()=>{passwordChangeRequested=false;modeChange(v);}));
 $('loginForm').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
   notice('ログインしています…');const f=e.target,code=f.elements.teacherCode.value.trim();
@@ -290,6 +338,33 @@ $('notificationSettingsForm').addEventListener('submit',e=>{e.preventDefault();t
 $('notificationSettingsCancel').addEventListener('click',()=>{
   notificationStaffSession=null;$('notificationSettingsForm').reset();$('notificationSettingsForm').hidden=true;$('notificationSettingsLoginForm').reset();$('notificationSettingsLoginForm').hidden=false;$('notificationSettingsPanel').hidden=true;notice('');
 });
+function statusMark(value){const span=document.createElement('span');span.className='status-mark '+(value?'done':'missing');span.textContent=value?'✓ 完了':'未完了';return span;}
+function statusLine(label,value,detail){const row=document.createElement('div');row.className='status-line';const name=document.createElement('span');name.textContent=label;row.append(name,statusMark(value));if(detail){const small=document.createElement('small');small.textContent=detail;row.append(small);}return row;}
+function renderRegistrationAdmin(){
+  const attentionOnly=$('attentionOnlyFilter').checked,rows=registrationAdminRows.filter(row=>!attentionOnly||row.attention),target=$('registrationStatusTable');target.replaceChildren();
+  $('registrationAdminSummary').textContent='全'+registrationAdminRows.length+'名／表示'+rows.length+'名（要確認 '+registrationAdminRows.filter(row=>row.attention).length+'名）';
+  rows.forEach(row=>{
+    const card=document.createElement('article');card.className='teacher-status-card';card.dataset.attention=String(row.attention);
+    const h=document.createElement('h4');h.textContent=row.code+'　'+row.name+(row.school?'（'+row.school+'）':'');card.append(h);
+    const overall=document.createElement('div');overall.className='overall '+(row.attention?'missing':row.overall==='完了'?'done':'excluded');overall.textContent='総合判定：'+row.overall+(row.overdue?'　⚠ 初回登録から3日以上未完了':'');card.append(overall);
+    card.append(statusLine('基本情報',row.basic),statusLine('給与振込口座',row.bank),statusLine('マイナンバー',row.myNumber),statusLine('個人情報保護方針',row.privacyConsent,row.privacyConsentAt?formatDate(row.privacyConsentAt):''),statusLine('誓約書',row.pledgeConsent,row.pledgeConsentAt?formatDate(row.pledgeConsentAt):''));
+    const first=document.createElement('p');first.className='first-date';first.textContent='初回登録日：'+formatDate(row.firstRegistrationAt);card.append(first);
+    const targetLabel=document.createElement('label');targetLabel.className='check admin-check';const targetBox=document.createElement('input');targetBox.type='checkbox';targetBox.checked=row.target;targetBox.addEventListener('change',()=>updateAdminTarget(row,targetBox.checked));targetLabel.append(targetBox,document.createTextNode(' 必須確認対象'));card.append(targetLabel);
+    const manual=document.createElement('div');manual.className='manual-checks';const manualLabels={firstRegistration:'はじめての登録',adminApproved:'管理者による登録許可',officialLine:'公式LINE通知登録',kaseLine:'加瀬先生の個人LINE登録',nameTagAttendance:'名札印刷・出退勤方法の確認'};
+    Object.entries(manualLabels).forEach(([field,label])=>{const wrapper=document.createElement('label');wrapper.className='check';const box=document.createElement('input');box.type='checkbox';box.checked=!!row.manual[field];box.addEventListener('change',()=>updateAdminChecklist(row,field,box.checked));wrapper.append(box,document.createTextNode(' '+label));manual.append(wrapper);});card.append(manual);target.append(card);
+  });
+}
+async function updateAdminTarget(row,value){await task(async()=>{const result=await api('StatusSetTarget',{...registrationAdminSession,teacherCode:row.code,target:value});Object.assign(row,result.registrationStatus);renderRegistrationAdmin();notice('確認対象を更新しました。');});}
+async function updateAdminChecklist(row,field,value){await task(async()=>{const result=await api('StatusSetChecklist',{...registrationAdminSession,teacherCode:row.code,field,value});Object.assign(row,result.registrationStatus);renderRegistrationAdmin();notice('初回登録チェックを更新しました。');});}
+$('registrationAdminButton').addEventListener('click',()=>{const panel=$('registrationAdminPanel');panel.hidden=!panel.hidden;if(!panel.hidden)$('registrationAdminLoginForm').elements.staffCode.focus();});
+$('registrationAdminLoginForm').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
+  const f=e.target;notice('講師登録状況を読み込んでいます…');const login=await post(STAFF_AUTH,{action:'staffLogin',code:f.elements.staffCode.value.trim(),password:f.elements.staffPassword.value});
+  if(!login.success||!['2','3','4'].includes(String(login.permissionLevel))||!login.systemPortalSessionToken)throw new Error('管理者権限のスタッフID・パスワードでログインしてください。');
+  registrationAdminSession={staffLoginId:String(login.loginId||login.code||f.elements.staffCode.value.trim()),sessionToken:login.systemPortalSessionToken,staffSessionKind:'systemPortal'};
+  const result=await api('StatusList',registrationAdminSession);registrationAdminRows=result.teachers||[];f.elements.staffPassword.value='';f.hidden=true;$('registrationAdminContent').hidden=false;renderRegistrationAdmin();notice('登録状況を表示しました。');
+});});
+$('attentionOnlyFilter').addEventListener('change',renderRegistrationAdmin);
+$('registrationAdminLogout').addEventListener('click',()=>task(async()=>{const session=registrationAdminSession;registrationAdminSession=null;registrationAdminRows=[];$('registrationStatusTable').replaceChildren();$('registrationAdminContent').hidden=true;$('registrationAdminLoginForm').hidden=false;$('registrationAdminLoginForm').reset();if(session)try{await post(STAFF_AUTH,{action:'logoutSystemPortal',systemPortalSessionToken:session.sessionToken});}catch{}notice('管理者表示を閉じました。');}));
 function showApproval(details){
   $('approvalValues').replaceChildren();
   const fields=details.applicant||{};
@@ -337,7 +412,7 @@ async function restoreApprovalSession(){
     notice(error.message+' スタッフIDでログインしてください。',true);
   }
 }
-window.addEventListener('pagehide',()=>{token='';profile=null;pending=null;notificationStaffSession=null;approvalStaffSession=null;approvalToken='';document.querySelectorAll('form').forEach(f=>f.reset());});
+window.addEventListener('pagehide',()=>{token='';profile=null;pending=null;notificationStaffSession=null;approvalStaffSession=null;registrationAdminSession=null;approvalToken='';document.querySelectorAll('form').forEach(f=>f.reset());});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
 function receiveInvite(){
   const approval=location.hash.match(/^#approval=([a-f0-9]{64})$/);

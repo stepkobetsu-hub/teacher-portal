@@ -6,7 +6,7 @@
  * Private profile fields: only the existing teacher master, never logs/properties.
  */
 const TR_PREFIX_ = 'TR_V1_';
-const TR_BUILD_ = 'teacher-registration-20260914-notification-settings';
+const TR_BUILD_ = 'teacher-registration-20261202-consent-status-v1';
 const TR_SHEET_ID_ = '1L5aFDXAmfUDkBg8d7X3WqJgMhdMq5tM5sfUZ2G-M58E';
 const TR_TAB_ID_ = 2020620808;
 const TR_DEFAULT_NOTIFICATION_RECIPIENTS_ = ['mintcocoajasmine@gmail.com','admin@educrest.jp'];
@@ -290,8 +290,9 @@ function handleTeacherRegistration_(body){
   try{
     const action=String(body.action||'');
     if(action==='teacherRegistrationHealth')return {ok:true,build:TR_BUILD_,authentication:'teacher-code-password',registration:'single-use-code'};
+    if(action==='teacherRegistrationPortalStatus')return trRegistrationPortalStatus_(body);
     let staff;
-    if(['teacherRegistrationInvite','teacherRegistrationNotificationSettingsGet','teacherRegistrationNotificationSettingsSave'].includes(action))staff=requireQrStaffSession_(body);
+    if(['teacherRegistrationInvite','teacherRegistrationNotificationSettingsGet','teacherRegistrationNotificationSettingsSave','teacherRegistrationStatusList','teacherRegistrationStatusSetTarget','teacherRegistrationStatusSetChecklist'].includes(action))staff=requireQrStaffSession_(body);
     lock=LockService.getScriptLock();
     if(!lock.tryLock(10000))trError_('ただいま処理中です。少し待ってから再度お試しください。');
     trCleanup_();
@@ -302,11 +303,15 @@ function handleTeacherRegistration_(body){
       const code=trCode_(body.teacherCode),a=trRead_('ACCOUNT_'+code);
       return {ok:true,salt:a?a.salt:trHash_('teacher-registration-dummy:'+code).slice(0,32),iterations:600000};
     }
-    if(action==='teacherRegistrationEnroll')return trEnroll_(body);
-    if(action==='teacherRegistrationLogin')return trLogin_(body);
-    if(action==='teacherRegistrationSave')return trSave_(body);
+    if(action==='teacherRegistrationEnroll'){const result=trEnroll_(body);if(typeof trRegistrationStatus_==='function')result.registrationStatus=trRegistrationStatus_(result.code);return result;}
+    if(action==='teacherRegistrationLogin'){const result=trLogin_(body);if(typeof trRegistrationStatus_==='function')result.registrationStatus=trRegistrationStatus_(result.code);return result;}
+    if(action==='teacherRegistrationSave'){const result=trSave_(body);if(typeof trRegistrationStatus_==='function')result.registrationStatus=trRegistrationStatus_(result.code);return result;}
     if(action==='teacherRegistrationChangePassword')return trChangePassword_(body);
-    if(action==='teacherRegistrationProfile'){const s=trSession_(body),sheet=trSheet_();return {ok:true,profile:trProfile_(sheet,trFind_(sheet,s.code))};}
+    if(action==='teacherRegistrationProfile'){const s=trSession_(body),sheet=trSheet_();return {ok:true,profile:trProfile_(sheet,trFind_(sheet,s.code)),registrationStatus:typeof trRegistrationStatus_==='function'?trRegistrationStatus_(s.code):null};}
+    if(action==='teacherRegistrationConsent')return trRegistrationConsent_(body);
+    if(action==='teacherRegistrationStatusList')return trRegistrationAdminList_(body,staff);
+    if(action==='teacherRegistrationStatusSetTarget')return trRegistrationAdminTarget_(body,staff);
+    if(action==='teacherRegistrationStatusSetChecklist')return trRegistrationAdminChecklist_(body,staff);
     if(action==='teacherRegistrationLogout'){const token=String(body.token||'');if(/^[a-f0-9]{64}$/.test(token))trRemove_('SESSION_'+trHash_(token));return {ok:true};}
     trError_('不明な操作です。');
   }catch(e){
