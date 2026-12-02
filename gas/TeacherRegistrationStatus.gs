@@ -6,8 +6,8 @@
  */
 const TRS_SHEET_ = '講師登録状況';
 const TRS_TAMAKI_CODE_ = '7097';
-const TRS_PRIVACY_VERSION_ = '200119-11';
-const TRS_PLEDGE_VERSION_ = '200119-11';
+const TRS_PRIVACY_VERSION_ = '20261202-web';
+const TRS_PLEDGE_VERSION_ = '20261202-web';
 const TRS_ATTENDANCE_API_ = 'https://script.google.com/macros/s/AKfycbwP-pEDbbHB-Ec2xO7BFiVYqwpveTnNVmPJkNV08MPD8iAHHq4S7zPyVxDwFEmaHI9-/exec';
 const TRS_HEADERS_ = ['講師番号','講師氏名','所属校舎','確認対象','初回登録日','個人情報保護方針版','個人情報保護方針同意日時','誓約書版','誓約書同意日時','はじめての登録','管理者による登録許可','公式LINE通知登録','加瀬先生の個人LINE登録','名札印刷・出退勤方法の確認','更新日時','対象理由'];
 const TRS_MANUAL_FIELDS_ = {
@@ -123,6 +123,7 @@ function trRegistrationConsent_(body){
   const session=trSession_(body),type=String(body.documentType||''),version=String(body.documentVersion||'');
   const spec=type==='privacy'?{version:TRS_PRIVACY_VERSION_,versionColumn:5,dateColumn:6}:type==='pledge'?{version:TRS_PLEDGE_VERSION_,versionColumn:7,dateColumn:8}:null;
   if(!spec||version!==spec.version)trError_('書類の版を確認してください。画面を再読み込みしてください。');
+  if(body.agreed!==true)trError_('「同意する」にチェックを入れてください。');
   const record=trsRecord_(session.code,{create:true,target:false,reason:'任意の電子同意'});
   if(!record.values[spec.dateColumn]){
     record.values[1]=String(record.master.display[1]).trim();record.values[2]=String(record.master.display[17]).trim();

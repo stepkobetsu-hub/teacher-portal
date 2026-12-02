@@ -189,10 +189,11 @@ function renderDocument(target,document){
   });
 }
 function consentState(type,agreed,at){
-  const state=$(type+'ConsentState'),button=$(type+'ConsentButton');
+  const state=$(type+'ConsentState'),form=$(type+'ConsentForm');
   state.textContent=agreed?'✓ 確認・同意済み':'未同意';state.classList.toggle('agreed',agreed);
-  button.hidden=agreed;button.disabled=agreed;
-  if(agreed&&at)state.title='同意日時：'+formatDate(at);
+  form.hidden=agreed;
+  if(agreed)form.reset();
+  state.title=agreed&&at?'同意日時：'+formatDate(at):'';
 }
 function updateRegistrationStatus(status){
   if(!status)return;registrationStatus=status;attentionCache(status);$('loginAttention').hidden=!status.attention;
@@ -227,12 +228,18 @@ document.querySelectorAll('input[type="password"]').forEach(input=>{
 $('editForm').elements.myNumber.addEventListener('focus',()=>{
   if(profile&&profile.hasMyNumber)notice('マイナンバーの変更は、管理者に連絡してください。',true);
 });
-['privacy','pledge'].forEach(type=>$(type+'ConsentButton').addEventListener('click',()=>task(async()=>{
-  if(!token||!profile)throw new Error('講師番号でログインしてください。');
-  const document=TeacherRegistrationDocuments[type];
-  const result=await api('Consent',{token,documentType:document.type,documentVersion:document.version});
-  updateRegistrationStatus(result.registrationStatus);notice('同意記録をサーバーに保存しました。');
-})));
+['privacy','pledge'].forEach(type=>$(type+'ConsentForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  if(!form.elements.agreed.checked)return;
+  task(async()=>{
+    if(!token||!profile)throw new Error('講師番号でログインしてください。');
+    const document=TeacherRegistrationDocuments[type];
+    const result=await api('Consent',{token,documentType:document.type,documentVersion:document.version,agreed:true});
+    updateRegistrationStatus(result.registrationStatus);
+    notice('同意記録をサーバーに保存しました。');
+  });
+}));
 ['new','login'].forEach(v=>$(v+'Tab').addEventListener('click',()=>{passwordChangeRequested=false;modeChange(v);}));
 $('loginForm').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
   notice('ログインしています…');const f=e.target,code=f.elements.teacherCode.value.trim();

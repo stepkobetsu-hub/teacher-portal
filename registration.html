@@ -5,10 +5,10 @@
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>講師登録・変更｜個別指導STEP</title>
-<link rel="icon" type="image/png" sizes="32x32" href="images/favicon.png?v=20260917-teacher-green"><link rel="stylesheet" href="registration.css?v=20261202-consent-status">
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicon.png?v=20260917-teacher-green"><link rel="stylesheet" href="registration.css?v=20261202-web-consent">
 <script src="registration-links.js?v=20260912-qr" defer></script>
-<script src="registration-documents.js?v=20261202-originals" defer></script>
-<script src="registration.js?v=20261202-consent-status" defer></script>
+<script src="registration-documents.js?v=20261202-web-consent" defer></script>
+<script src="registration.js?v=20261202-web-consent" defer></script>
 </head>
 <body>
 <main>
@@ -70,9 +70,23 @@
   <form id="editForm" autocomplete="off"><div id="editFields"></div><button class="primary" type="submit">変更内容を確認する</button></form>
   <div id="importantDocuments" class="important-documents">
     <h2>重要書類の確認・同意</h2>
-    <p>全文を確認し、各書類のボタンからWeb上で同意できます。紙への署名・捺印・持参は不要です。</p>
-    <details id="privacyDocument"><summary>個人情報保護方針・同意書 <span id="privacyConsentState" class="consent-state">未同意</span></summary><div id="privacyDocumentText" class="document-text"></div><button id="privacyConsentButton" type="button" class="primary consent-button">内容を確認しました・同意します</button></details>
-    <details id="pledgeDocument"><summary>誓約書 <span id="pledgeConsentState" class="consent-state">未同意</span></summary><div id="pledgeDocumentText" class="document-text"></div><button id="pledgeConsentButton" type="button" class="primary consent-button">内容を確認しました・誓約します</button></details>
+    <p>各書類の全文を確認し、「同意する」にチェックを入れて保存してください。</p>
+    <details id="privacyDocument">
+      <summary>個人情報保護方針・同意書 <span id="privacyConsentState" class="consent-state" aria-live="polite">未同意</span></summary>
+      <div id="privacyDocumentText" class="document-text"></div>
+      <form id="privacyConsentForm" class="consent-form">
+        <label class="check"><input name="agreed" type="checkbox" required>個人情報保護方針に同意する</label>
+        <button type="submit" class="primary">同意を保存</button>
+      </form>
+    </details>
+    <details id="pledgeDocument">
+      <summary>誓約書 <span id="pledgeConsentState" class="consent-state" aria-live="polite">未同意</span></summary>
+      <div id="pledgeDocumentText" class="document-text"></div>
+      <form id="pledgeConsentForm" class="consent-form">
+        <label class="check"><input name="agreed" type="checkbox" required>誓約書に同意する</label>
+        <button type="submit" class="primary">同意を保存</button>
+      </form>
+    </details>
   </div>
 </section>
 <section id="review" hidden>
