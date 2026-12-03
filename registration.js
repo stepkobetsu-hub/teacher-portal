@@ -201,7 +201,12 @@ function renderDocument(target,document){
 }
 function consentState(type,agreed,at){
   const state=$(type+'ConsentState'),form=$(type+'ConsentForm');
-  state.textContent=agreed?'✓ 確認・同意済み':'未同意';state.classList.toggle('agreed',agreed);
+  const date=at?new Date(at):null;
+  const consentDate=date&&!Number.isNaN(date.getTime())
+    ?new Intl.DateTimeFormat('ja-JP-u-ca-gregory',{timeZone:'Asia/Tokyo',dateStyle:'long'}).format(date)
+    :'';
+  state.textContent=agreed?consentDate+'同意済':'未同意';
+  state.classList.toggle('agreed',agreed);
   form.hidden=agreed;
   if(agreed)form.reset();
   state.title=agreed&&at?'同意日時：'+formatDate(at):'';
